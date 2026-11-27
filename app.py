@@ -26,7 +26,7 @@ st.markdown(
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap');
 html, body, .stApp, button, label, p, h1, h2, h3, h4, input, textarea {{ font-family: 'Tajawal', sans-serif !important; }}
-.block-container {{ {rtl} padding-top: 1.2rem; max-width: 1150px; }}
+.block-container {{ {rtl} padding-top: 4.5rem; max-width: 1150px; }}
 .brand {{ display:flex; align-items:center; gap:.9rem; padding:.4rem 0 .8rem; border-bottom:2px solid #D9E4EC; margin-bottom:1rem; }}
 .brand .bn {{ font-size:1.9rem; font-weight:800; color:#12355B; line-height:1.1; }}
 .brand .bt {{ font-size:.95rem; color:#0E7C86; font-weight:500; }}
