@@ -1,163 +1,245 @@
-"""مسار — شغّله بالأمر:  streamlit run app.py"""
-import html
+"""دليل وضعيات التصوير الشعاعي — شغّله بالأمر:  streamlit run app.py"""
+from pathlib import Path
 
-import pandas as pd
 import streamlit as st
 
-import logic as L
-from i18n import T
+from config import FOOTER_CREDIT_AR, FOOTER_CREDIT_EN, QUIZ_LENGTH
+from data.exams import EXAMS, REGIONS
+from diagrams import svg_data_uri
+from quiz import build_questions
+from translations import REGION_NAMES, TEXTS
 
-st.set_page_config(page_title="Masar | مسار", page_icon="🩺", layout="wide")
-L.init()
+IMG_DIR = Path(__file__).parent / "assets" / "images"
 
-COLORS = {"critical": "#E5484D", "medium": "#F5A524", "normal": "#2E9E6B"}
-LOGO = open(__import__("pathlib").Path(__file__).parent / "logo.svg", encoding="utf-8").read().replace('width="64" height="64"', 'width="52" height="52"')
+st.set_page_config(page_title="X-ray Positioning Guide", page_icon="🩻", layout="wide")
 
-# ---------------- اللغة ----------------
-head_l, head_r = st.columns([5, 1.6])
-with head_r:
-    choice = st.radio("lang", ["العربية", "English"], horizontal=True, label_visibility="collapsed")
-lang = "ar" if choice == "العربية" else "en"
-t = T[lang]
-rtl = "direction: rtl; text-align: right;" if lang == "ar" else ""
+# ---------------- اللغة والتنقل ----------------
+st.sidebar.markdown("### 🩻 X-ray Guide")
+lang_choice = st.sidebar.radio("🌐", ["العربية", "English"], horizontal=True, key="lang_choice",
+                               label_visibility="collapsed")
+lang = "ar" if lang_choice == "العربية" else "en"
+t = TEXTS[lang]
+regions = REGION_NAMES[lang]
+
+page = st.sidebar.radio(t["nav"], ["guide", "quiz", "about"], format_func=lambda k: t["nav_" + k], key="page")
+st.sidebar.info(t["disclaimer"])
+
+# ---------------- الشكل (CSS) ----------------
+rtl_css = """
+.block-container, [data-testid="stSidebarUserContent"] { direction: rtl; text-align: right; }
+[data-testid="stRadio"] label, [data-testid="stCheckbox"] label { direction: rtl; }
+""" if lang == "ar" else ""
 
 st.markdown(
     f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap');
-html, body, .stApp, button, label, p, h1, h2, h3, h4, input, textarea {{ font-family: 'Tajawal', sans-serif !important; }}
-.block-container {{ {rtl} padding-top: 1.2rem; max-width: 1150px; }}
-.brand {{ display:flex; align-items:center; gap:.9rem; padding:.4rem 0 .8rem; border-bottom:2px solid #D9E4EC; margin-bottom:1rem; }}
-.brand .bn {{ font-size:1.9rem; font-weight:800; color:#12355B; line-height:1.1; }}
-.brand .bt {{ font-size:.95rem; color:#0E7C86; font-weight:500; }}
-.card {{ background:#fff; border-radius:14px; padding:1.1rem 1.2rem; box-shadow:0 2px 10px rgba(18,53,91,.08); text-align:center; }}
-.card .cl {{ font-weight:700; font-size:1.05rem; }}
-.card .cn {{ font-size:3rem; font-weight:800; line-height:1.1; }}
-.card .cs {{ font-size:.85rem; opacity:.65; }}
-.badge {{ display:inline-block; padding:.1rem .7rem; border-radius:999px; color:#fff; font-weight:700; font-size:.85rem; }}
-.sugg {{ background:#fff; border-radius:12px; padding:.8rem 1rem; border-inline-start:6px solid; margin:.5rem 0 1rem; }}
-.small {{ font-size:.85rem; opacity:.7; }}
+html, body, .stApp, .stMarkdown, button, label, p, h1, h2, h3, h4, input {{ font-family: 'Tajawal', 'Segoe UI', sans-serif; }}
+.block-container {{ max-width: 1100px; padding-top: 1.5rem; }}
+{rtl_css}
+.hero {{
+    background: linear-gradient(120deg, #0f766e 0%, #0e7490 100%); color: #fff;
+    border-radius: 18px; padding: 1.6rem 1.8rem; margin-bottom: 1.2rem;
+}}
+.hero h1 {{ color: #fff; font-size: 2rem; margin: 0 0 .4rem; padding: 0; }}
+.hero p {{ margin: 0; opacity: .92; font-size: 1.05rem; line-height: 1.8; }}
+.hero .stats {{ margin-top: 1rem; display: flex; gap: .7rem; flex-wrap: wrap; }}
+.hero .stat {{ background: rgba(255,255,255,.16); border-radius: 12px; padding: .35rem .9rem; font-weight: 700; }}
+.exam-head {{
+    border-inline-start: 6px solid #0f766e; background: #fff; border-radius: 12px;
+    padding: .9rem 1.2rem; margin: 1.2rem 0 1rem; box-shadow: 0 1px 4px rgba(15,118,110,.12);
+}}
+.exam-head .title {{ font-size: 1.45rem; font-weight: 800; color: #0f766e; }}
+.badge {{ display: inline-block; margin-top: .3rem; background: #ccfbf1; color: #0f766e;
+          border-radius: 999px; padding: .1rem .8rem; font-weight: 700; font-size: .85rem; }}
+.fact {{ background: #fff; border: 1px solid #cfe7e4; border-radius: 12px; padding: .7rem 1rem; margin-bottom: .6rem; }}
+.fact .k {{ font-size: .82rem; font-weight: 700; color: #0e7490; margin-bottom: .15rem; }}
+.fact .v {{ font-size: 1rem; line-height: 1.7; }}
+.diagram img {{ width: 100%; border-radius: 14px; border: 1px solid #cfe7e4; background: #fff; }}
+.small-note {{ font-size: .8rem; opacity: .7; margin-top: .3rem; }}
+.footer {{ text-align: center; opacity: .65; font-size: .85rem; margin-top: 2.5rem; }}
+div.stButton > button {{ border-radius: 12px; font-weight: 700; width: 100%; }}
 </style>
 """,
     unsafe_allow_html=True,
 )
 
 
-def badge(level):
-    return f'<span class="badge" style="background:{COLORS[level]}">{t[level]}</span>'
+def fact(label, value):
+    st.markdown(f'<div class="fact"><div class="k">{label}</div><div class="v">{value}</div></div>',
+                unsafe_allow_html=True)
 
 
-with head_l:
-    st.markdown(f'<div class="brand">{LOGO}<div><div class="bn">{t["brand"]}</div><div class="bt">{t["tagline"]}</div></div></div>', unsafe_allow_html=True)
+def find_real_image(exam_id):
+    """لو فيه صورة حقيقية باسم <id>.jpg/.png في assets/images بتتعرض تلقائيًا."""
+    for ext in ("jpg", "jpeg", "png", "webp"):
+        p = IMG_DIR / f"{exam_id}.{ext}"
+        if p.exists():
+            return p
+    return None
 
-# ---------------- البيانات + التنبيهات ----------------
-docs = st.session_state.get("docs", 2)
-rows = L.waiting(docs)
-count = {k: sum(r["eff"] == k for r in rows) for k in L.LEVELS}
-over = [r for r in rows if r["mins"] > L.ALERT_MIN[r["eff"]]]
-if count["critical"]:
-    st.error(t["alert_crit"].format(n=count["critical"]))
-if over:
-    st.warning(t["alert_over"].format(n=len(over)))
 
-tab1, tab2, tab3 = st.tabs([t["tab_dash"], t["tab_reg"], t["tab_queue"]])
-
-# ---------------- 1) لوحة المتابعة ----------------
-with tab1:
-    for col, k in zip(st.columns(3), L.LEVELS):
-        col.markdown(
-            f'<div class="card" style="border-top:6px solid {COLORS[k]}"><div class="cl">{t[k]}</div>'
-            f'<div class="cn" style="color:{COLORS[k]}">{count[k]}</div><div class="cs">{t["waiting_now"]}</div></div>',
-            unsafe_allow_html=True,
-        )
-    n_done, avg = L.done_today()
-    st.write("")
-    m1, m2, m3 = st.columns(3)
-    m1.metric(t["waiting_total"], len(rows))
-    m2.metric(t["done_today"], n_done)
-    m3.metric(t["avg_wait"], f'{avg} {t["min"]}')
-    st.subheader(t["next_pt"])
-    if rows:
-        r = rows[0]
-        st.markdown(
-            f'<div class="card" style="text-align:start">{badge(r["eff"])} &nbsp; <b>{html.escape(r["name"])}</b> '
-            f'({r["age"]}) — {html.escape(r["complaint"])} <span class="small">· {r["mins"]} {t["min"]}</span></div>',
-            unsafe_allow_html=True,
-        )
-    else:
-        st.info(t["none_waiting"])
-    st.caption(t["order_rule"].format(a=L.AGING_MIN))
-
-# ---------------- 2) تسجيل مريض ----------------
-with tab2:
-    ver = st.session_state.setdefault("ver", 0)
-    if st.session_state.get("flash"):
-        st.success(st.session_state.pop("flash"))
-    st.subheader(t["reg_title"])
-    a, b, c = st.columns([2, 1, 2])
-    name = a.text_input(t["name"], key=f"n{ver}")
-    age = b.number_input(t["age"], 0, 120, 30, key=f"a{ver}")
-    complaint = c.text_input(t["complaint"], key=f"c{ver}")
-    st.markdown(f"**{t['vitals']}**")
-    v1, v2, v3, v4 = st.columns(4)
-    hr = v1.number_input(t["hr"], 20, 250, 80, key=f"hr{ver}")
-    sbp = v2.number_input(t["sbp"], 40, 260, 120, key=f"sbp{ver}")
-    spo2 = v3.number_input(t["spo2"], 50, 100, 98, key=f"sp{ver}")
-    temp = v4.number_input(t["temp"], 30.0, 43.0, 37.0, 0.1, key=f"tp{ver}")
-    w1, w2, w3 = st.columns([1, 1, 2])
-    rr = w1.number_input(t["rr"], 4, 60, 16, key=f"rr{ver}")
-    pain = w2.slider(t["pain"], 0, 10, 2, key=f"pn{ver}")
-    avpu = w3.radio(t["avpu"], ["A", "V", "P", "U"], format_func=lambda k: t["avpu_" + k], horizontal=True, key=f"av{ver}")
-
-    sug, reasons = L.suggest(dict(hr=hr, sbp=sbp, spo2=spo2, temp=temp, rr=rr, pain=pain), avpu)
-    why = "<br>".join("• " + html.escape(x[0] if lang == "ar" else x[1]) for x in reasons) or t["no_why"]
+# ---------------- صفحة الدليل ----------------
+def guide_page():
     st.markdown(
-        f'<div class="sugg" style="border-color:{COLORS[sug]}">{t["suggested"]}: {badge(sug)}'
-        f'<div class="small" style="margin-top:.4rem"><b>{t["why"]}:</b><br>{why}</div></div>',
+        f"""<div class="hero"><h1>🩻 {t['hero_title']}</h1><p>{t['hero_text']}</p>
+        <div class="stats"><span class="stat">{len(EXAMS)} {t['stat_exams']}</span>
+        <span class="stat">{len(REGIONS)} {t['stat_regions']}</span></div></div>""",
         unsafe_allow_html=True,
     )
-    final = st.radio(t["final"], L.LEVELS, index=L.LEVELS.index(sug), format_func=lambda k: t[k], horizontal=True, key=f"lv{ver}_{sug}")
-    if st.button(t["save"], type="primary"):
-        if not name.strip():
-            st.error(t["name_req"])
-        else:
-            L.add(name, age, complaint, final)
-            st.session_state["flash"] = t["saved"].format(n=name.strip(), l=t[final])
-            st.session_state["ver"] = ver + 1
+
+    c1, c2 = st.columns([1, 1.4])
+    query = c1.text_input(t["search_label"], placeholder=t["search_ph"]).strip().lower()
+    region_key = c2.radio(
+        t["region_label"], ["all"] + REGIONS, horizontal=True,
+        format_func=lambda k: t["region_all"] if k == "all" else regions[k],
+    )
+
+    shown = [
+        e for e in EXAMS
+        if (region_key == "all" or e["region"] == region_key)
+        and (not query or query in e["ar"]["name"].lower() or query in e["en"]["name"].lower())
+    ]
+    if not shown:
+        st.warning(t["no_results"])
+        return
+
+    if st.session_state.get("sel") not in [e["id"] for e in shown]:
+        st.session_state["sel"] = None
+
+    st.caption(f"{t['results_count']}: {len(shown)}")
+    cols = st.columns(3)
+    for i, e in enumerate(shown):
+        is_sel = st.session_state.get("sel") == e["id"]
+        if cols[i % 3].button(e[lang]["name"], key=f"btn_{e['id']}", type="primary" if is_sel else "secondary"):
+            st.session_state["sel"] = e["id"]
+            is_sel = True
+
+    exam = next((e for e in shown if e["id"] == st.session_state.get("sel")), None)
+    if exam is None:
+        st.info(t["choose_hint"])
+        return
+    show_exam(exam)
+
+
+def show_exam(exam):
+    d = exam[lang]
+    st.markdown(
+        f'<div class="exam-head"><div class="title">{d["name"]}</div>'
+        f'<span class="badge">{regions[exam["region"]]}</span></div>',
+        unsafe_allow_html=True,
+    )
+
+    left, right = st.columns([1.15, 1])
+    with left:
+        st.markdown(f"**{t['diagram_title']}**")
+        st.markdown(f'<div class="diagram"><img src="{svg_data_uri(exam["diagram"], exam["sid"])}" alt="diagram"></div>',
+                    unsafe_allow_html=True)
+        st.markdown(f'<div class="small-note">{t["diagram_note"]}</div>', unsafe_allow_html=True)
+        real = find_real_image(exam["id"])
+        if real:
+            st.image(str(real), caption=t["real_image"], use_container_width=True)
+    with right:
+        st.markdown(f"**{t['quick_facts']}**")
+        fact(t["f_position"], d["position"])
+        fact(t["f_beam"], d["beam"])
+        fact(t["f_detector"], d["detector"])
+        fact(t["f_cr"], d["cr"])
+        fact(t["f_sid"], f"{exam['sid']} cm")
+
+    tab_before, tab_quality = st.tabs([t["tab_before"], t["tab_quality"]])
+    with tab_before:
+        st.markdown(f"**{t['specific_title']}**")
+        for i, item in enumerate(d["before"]):
+            st.checkbox(item, key=f"chk_{exam['id']}_{lang}_s{i}")
+        st.markdown(f"**{t['general_title']}**")
+        for i, item in enumerate(t["general_before"]):
+            st.checkbox(item, key=f"chk_{exam['id']}_{lang}_g{i}")
+    with tab_quality:
+        for item in d["quality"]:
+            st.markdown(f"- {item}")
+
+    st.warning(t["disclaimer"])
+
+
+# ---------------- صفحة الاختبار ----------------
+def quiz_page():
+    st.title(f"📝 {t['quiz_title']}")
+    state = st.session_state.get("quiz")
+    if state is not None and state["lang"] != lang:  # تغيير اللغة يبدأ اختبار جديد
+        state = None
+        st.session_state.pop("quiz", None)
+
+    if state is None:
+        st.write(t["quiz_intro"])
+        if st.button(t["quiz_start"], type="primary"):
+            st.session_state["quiz"] = {
+                "qs": build_questions(lang, QUIZ_LENGTH), "i": 0, "score": 0, "answered": None, "lang": lang,
+            }
             st.rerun()
-    with st.expander(t["rules_title"]):
-        st.markdown(t["rules"])
+        return
 
-# ---------------- 3) قائمة الانتظار ----------------
-with tab3:
-    st.subheader(t["queue_title"])
-    st.number_input(t["doctors"], 1, 8, 2, key="docs")
-    if not rows:
-        st.info(t["none_waiting"])
-    else:
-        w = [0.5, 2.6, 1.3, 1.2, 1.3, 1.3]
-        for col, h in zip(st.columns(w), [t["c_no"], t["c_name"], t["c_level"], t["c_wait"], t["c_eta"], t["c_act"]]):
-            col.markdown(f"**{h}**")
-        for i, r in enumerate(rows, 1):
-            c = st.columns(w)
-            c[0].write(i)
-            c[1].markdown(f'{html.escape(r["name"])} ({r["age"]})<br><span class="small">{html.escape(r["complaint"])}</span>', unsafe_allow_html=True)
-            c[2].markdown(badge(r["eff"]) + ("<br><span class='small'>↑</span>" if r["aged"] else ""), unsafe_allow_html=True)
-            c[3].write(f'{r["mins"]} {t["min"]}')
-            c[4].write(f'{r["eta"]} {t["min"]}')
-            c[5].button(t["done_btn"], key=f'd{r["id"]}', on_click=L.finish, args=(r["id"],))
-        if any(r["aged"] for r in rows):
-            st.caption(t["aged"])
-    st.subheader(t["examined"])
-    done = L.done_list()
-    if done:
-        st.dataframe(
-            pd.DataFrame({t["c_name"]: [d["name"] for d in done], t["c_level"]: [t[d["level"]] for d in done],
-                          t["c_waited"]: [f'{d["waited"]} {t["min"]}' for d in done]}),
-            hide_index=True, use_container_width=True)
-    else:
-        st.caption(t["none_done"])
-    with st.expander(t["demo"]):
-        st.button(t["demo_btn"], on_click=L.seed)
+    qs, i = state["qs"], state["i"]
+    if i >= len(qs):
+        pct = state["score"] / len(qs)
+        st.subheader(f"{t['quiz_result']}: {state['score']} / {len(qs)}")
+        st.progress(pct)
+        st.success(t["quiz_excellent"] if pct >= 0.8 else t["quiz_good"] if pct >= 0.5 else t["quiz_retry"])
+        if st.button(t["quiz_again"], type="primary"):
+            st.session_state.pop("quiz")
+            st.rerun()
+        return
 
-st.caption(t["disc"])
+    q = qs[i]
+    st.progress(i / len(qs))
+    st.markdown(f"**{t['quiz_q']} {i + 1} {t['quiz_of']} {len(qs)}**")
+    st.markdown(q["q"])
+    choice = st.radio("answer", q["options"], index=None, key=f"q_{i}",
+                      disabled=state["answered"] is not None, label_visibility="collapsed")
+
+    if state["answered"] is None:
+        if st.button(t["quiz_submit"], type="primary"):
+            if choice is None:
+                st.warning(t["quiz_choose"])
+            else:
+                state["answered"] = q["options"].index(choice)
+                state["score"] += int(state["answered"] == q["answer"])
+                st.rerun()
+    else:
+        if state["answered"] == q["answer"]:
+            st.success(t["quiz_correct"])
+        else:
+            st.error(t["quiz_wrong"])
+        st.info(f"**{t['quiz_right_answer']}:** {q['options'][q['answer']]}\n\n**{t['quiz_exam']}:** {q['exam_name']}")
+        last = i + 1 == len(qs)
+        if st.button(t["quiz_finish"] if last else t["quiz_next"], type="primary"):
+            state["i"] += 1
+            state["answered"] = None
+            st.rerun()
+
+
+# ---------------- صفحة عن المشروع ----------------
+def about_page():
+    st.title(t["about_title"])
+    st.write(t["about_intro"])
+    st.subheader(t["about_how_title"])
+    st.markdown("\n".join(f"{n}. {s}" for n, s in enumerate(t["about_how"], 1)))
+    st.subheader(t["about_tech_title"])
+    st.write(t["about_tech"])
+    st.subheader(t["about_logic_title"])
+    st.markdown("\n".join(f"- {s}" for s in t["about_logic"]))
+    st.subheader(t["about_limits_title"])
+    st.markdown("\n".join(f"- {s}" for s in t["about_limits"]))
+    st.warning(t["disclaimer"])
+
+
+if page == "guide":
+    guide_page()
+elif page == "quiz":
+    quiz_page()
+else:
+    about_page()
+
+credit = FOOTER_CREDIT_AR if lang == "ar" else FOOTER_CREDIT_EN
+if credit:
+    st.markdown(f'<div class="footer">{credit}</div>', unsafe_allow_html=True)
